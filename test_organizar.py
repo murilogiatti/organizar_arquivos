@@ -310,3 +310,27 @@ def test_resumo_simulacao_rotulos(tmp_path: Path, capsys):
     assert "Arquivos a mover" in out
     assert "Pastas a remover" in out
     assert "Arquivos movidos" not in out
+
+
+def test_perfil_backup_usa_categorias_do_backup(tmp_path: Path):
+    origem = tmp_path / "inbox"
+    destino = tmp_path / "Backup"
+    origem.mkdir()
+    nomes = ["foto.jpg", "video.mp4", "chamada.m4a", "pagina.html",
+             "pacote.zip", "app.apk", "doc.pdf", "semext"]
+    ts = datetime(2025, 3, 1).timestamp()
+    for n in nomes:
+        f = origem / n
+        f.write_text(n)
+        os.utime(f, (ts, ts))
+
+    assert main([str(origem), "--destino", str(destino), "--perfil-backup", "--executar"]) == 0
+
+    base = destino / "2025"
+    assert (base / "Imagens" / "jpg" / "foto.jpg").exists()
+    assert (base / "Vídeos" / "mp4" / "video.mp4").exists()
+    assert (base / "Músicas" / "m4a" / "chamada.m4a").exists()
+    for sub, n in [("html", "pagina.html"), ("zip", "pacote.zip"), ("apk", "app.apk"),
+                   ("pdf", "doc.pdf"), ("sem_extensao", "semext")]:
+        assert (base / "Documentos" / sub / n).exists()
+    assert sorted(p.name for p in base.iterdir()) == ["Documentos", "Imagens", "Músicas", "Vídeos"]
