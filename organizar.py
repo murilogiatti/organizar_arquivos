@@ -81,6 +81,16 @@ EXT: dict[str, set[str]] = {
     },
 }
 EXT_DUPLAS = {".tar.gz", ".tar.bz2", ".tar.xz"}
+# Perfil "backup": nomes de categoria usados em ~/Backup (ANO/Tipo/ext), que
+# só tem Imagens, Vídeos, Músicas e Documentos; o resto vai para Documentos.
+PERFIL_BACKUP: dict[str, str] = {
+    "Videos": "Vídeos",
+    "Audio": "Músicas",
+    "Dev": "Documentos",
+    "Compactados": "Documentos",
+    "Instaladores": "Documentos",
+    "Outros": "Documentos",
+}
 EXIF_EXTS  = {".jpg", ".jpeg", ".tiff", ".tif", ".heic", ".heif", ".webp", ".png"}
 
 # Lookup reverso: extensão → categoria (O(1))
@@ -395,6 +405,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         action="store_true",
         help="Executa de verdade (sem esta flag, apenas simula).",
     )
+    parser.add_argument(
+        "--perfil-backup",
+        action="store_true",
+        help="Usa as categorias de ~/Backup: Imagens, Vídeos, Músicas e Documentos.",
+    )
     return parser.parse_args(argv)
 
 
@@ -469,6 +484,8 @@ def main(argv: list[str] | None = None) -> int:
         resultados,
         key=lambda x: (str(x[3]) if x[3] is not None else "sem_data", x[1], x[2], x[0].name),
     ):
+        if args.perfil_backup:
+            cat = PERFIL_BACKUP.get(cat, cat)
         dest_dir = montar_destino_dir(destino, cat, ext, ano)
         dest_arq = destino_seguro(dest_dir, arq.name, reservados)
         pasta_ano = str(ano) if ano is not None else "sem_data"
