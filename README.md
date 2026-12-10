@@ -1,75 +1,80 @@
-# inbox.py
+# organizar.py
 
-Script Python para distribuir automaticamente arquivos de uma pasta de entrada (`~/inbox/`) para pastas organizadas por **categoria** e **ano**, usando paralelismo para máxima performance.
+Script Python para organizar arquivos de uma pasta de origem (padrão `~/inbox`) em uma pasta de destino (padrão `~/Organizado`), agrupando por **ano**, **categoria** e **extensão**, com paralelismo via `ThreadPoolExecutor`.
 
 ## Estrutura de destino
 
 ```
-~/
-├── inbox/          ← pasta de entrada (arquivos a distribuir)
-├── imagens/
-│   └── 2024/
-├── videos/
-│   └── 2024/
-├── musica/
-│   └── 2024/
-├── documentos/
-│   └── 2024/
-│       └── Outros/   ← extensões não reconhecidas
-└── dev/
-    └── 2024/
+DESTINO/
+├── 2024/
+│   ├── Imagens/
+│   │   └── jpg/
+│   │       └── foto.jpg
+│   ├── Videos/
+│   │   └── mp4/
+│   ├── Audio/
+│   │   └── mp3/
+│   ├── Documentos/
+│   │   └── pdf/
+│   ├── Dev/
+│   │   └── ts/
+│   ├── Compactados/
+│   │   └── tar.gz/
+│   ├── Instaladores/
+│   │   └── appimage/
+│   └── Outros/
+│       └── sem_extensao/
+└── sem_data/
+    └── ...
 ```
 
-O ano é detectado automaticamente pela **data de modificação** de cada arquivo.
+- A pasta de extensão usa letras minúsculas e sem ponto (ex.: `jpg`, `pdf`).
+- Extensões duplas (`tar.gz`, `tar.bz2`, `tar.xz`) preservam o formato composto.
+- Arquivos sem extensão vão para `sem_extensao/`.
 
 ## Uso
 
 ```bash
-# Simulação — mostra o que seria feito, sem mover nada
-python3 inbox.py
+# Simulação (padrão: origem ~/inbox, destino ~/Organizado) — não altera nada
+python3 organizar.py
+
+# Simulação com pastas personalizadas
+python3 organizar.py /caminho/origem --destino /caminho/destino
 
 # Execução real
-python3 inbox.py --executar
+python3 organizar.py /caminho/origem --destino /caminho/destino --executar
 ```
 
-Sempre rode a simulação primeiro para revisar o plano antes de executar.
+Sempre rode a simulação primeiro para revisar o plano antes de usar `--executar`.
 
 ## Categorias e extensões
 
-| Categoria    | Extensões                                                                 |
-|--------------|---------------------------------------------------------------------------|
-| `imagens`    | jpg, jpeg, png, gif, bmp, webp, tiff, heic, raw, cr2, nef, arw, svg, … |
-| `videos`     | mp4, mkv, avi, mov, wmv, flv, webm, m4v, mpg, 3gp, ts, …               |
-| `musica`     | mp3, wav, flac, aac, ogg, wma, m4a, opus, aiff, mid, …                  |
-| `dev`        | py, js, ts, html, css, json, yaml, sql, sh, bat, ps1, …                 |
-| `documentos` | pdf, docx, xlsx, pptx, txt, csv, zip, rar, exe, iso, eml, …             |
+| Categoria      | Extensões                                                                      |
+|----------------|--------------------------------------------------------------------------------|
+| `Imagens`      | jpg, jpeg, png, gif, bmp, webp, tiff, tif, ico, heic, heif, raw, cr2, nef, arw, svg |
+| `Videos`       | mp4, mkv, avi, mov, wmv, flv, webm, m4v, mpg, mpeg, 3gp, vob                  |
+| `Audio`        | mp3, wav, flac, aac, ogg, wma, m4a, opus, aiff, mid, midi                     |
+| `Documentos`   | pdf, doc, docx, xls, xlsx, ppt, pptx, txt, odt, ods, odp, csv, rtf, md, text, eml, msg, mbox, ini, cfg, conf, bak, log, reg, … |
+| `Dev`          | py, js, ts, html, htm, css, json, xml, yaml, yml, toml, sql, sh, bash, bat, ps1, psm1 |
+| `Compactados`  | zip, rar, 7z, tar, gz, bz2, xz, zst, cab, ace, tar.gz, tar.bz2, tar.xz        |
+| `Instaladores` | exe, msi, iso, dmg, deb, rpm, appimage, apk, pkg, flatpakref, snap            |
+| `Outros`       | Qualquer outra extensão ou arquivos sem extensão                               |
 
-Arquivos com extensão não reconhecida vão para `documentos/YYYY/Outros/`.  
-Conflitos de nome são resolvidos automaticamente com sufixo `_(1)`, `_(2)`, etc.
+## Regra do ano
 
-## Configuração
+1. Para imagens com suporte a EXIF (`jpg`, `jpeg`, `tiff`, `tif`, `heic`, `heif`, `webp`, `png`), tenta ler `DateTimeOriginal` (tag `36867` no IFD `0x8769`) e, na ausência, `DateTime` (`306`) via Pillow (dependência opcional).
+2. Se Pillow não estiver instalado, o arquivo não tiver EXIF ou a leitura falhar, usa a data de modificação (`mtime`).
+3. Apenas anos no intervalo `1990` até `ano atual + 1` são considerados válidos; fora disso, o arquivo vai para `sem_data/`.
 
-Edite as variáveis no topo do script para adaptar ao seu ambiente:
+## Garantias de segurança
 
-```python
-BASE    = Path.home()          # raiz das pastas de destino
-INBOX   = BASE / "inbox"       # pasta de entrada
-WORKERS = 32                   # threads paralelas
-```
-
-Para usar uma estrutura diferente de destino, edite o dicionário `DESTINOS`.
-
-## Como funciona
-
-O script opera em 5 fases:
-
-1. **Coleta** — varre `inbox/` recursivamente com `os.scandir()` em paralelo
-2. **Classificação** — calcula categoria e ano de cada arquivo em paralelo (`stat()`)
-3. **Plano** — exibe um resumo agrupado do que será movido
-4. **Movimentação** — move todos os arquivos em paralelo com `shutil.move()`
-5. **Limpeza** — remove subpastas vazias deixadas em `inbox/`
+- **Sem sobrescrita:** conflitos de nome (inclusive no mesmo lote em paralelo) são resolvidos sequencialmente antes da movimentação com sufixos `_(1)`, `_(2)`, etc., e a movimentação usa `os.link` + `os.unlink` (com fallback seguro para `shutil.move` entre sistemas de arquivos).
+- **Validação de caminhos:** recusa executar (código de saída `1`) se origem e destino forem iguais, se um estiver dentro do outro, ou se a origem for `/` ou a pasta home do usuário.
+- **Symlinks:** links simbólicos (de arquivo ou pasta) nunca são seguidos; são ignorados e listados no plano.
+- **Limpeza segura:** remove apenas subpastas vazias dentro da origem, nunca a própria pasta de origem, e somente com `--executar`.
+- **Falhas parciais:** arquivos que falharem ao mover são reportados no resumo final e o script encerra com código de saída `2`.
 
 ## Requisitos
 
 - Python 3.10+
-- Sem dependências externas (só biblioteca padrão)
+- `Pillow` (opcional, para leitura de data EXIF em imagens)
